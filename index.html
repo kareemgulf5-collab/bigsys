@@ -831,6 +831,16 @@ a>.kpi{transition:border-color .12s}a:hover>.kpi{border-color:var(--navy-100)}
 .cbp-x{margin-top:8px;font-size:11.5px;color:var(--ink-2);background:#f6f8fc;border-radius:6px;padding:6px 8px}
 .cbp-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 
+.ig-grid>.ig-prev{position:static;align-self:stretch}
+.igc{position:sticky;top:72px;z-index:20;margin-bottom:12px;background:#fff;border:1px solid var(--line-2);border-radius:12px;padding:10px 14px;box-shadow:0 6px 24px rgba(20,24,60,.14)}
+.igc-top{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.igc-ct{display:flex;border:1px solid var(--line-2);border-radius:8px;overflow:hidden}.igc-ct button{border:0;background:#fff;padding:5px 12px;font:inherit;font-size:12.5px;font-weight:700;color:var(--muted);cursor:pointer}.igc-ct button.on{background:var(--navy);color:#fff}
+.igc-n{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}.igc-n b{min-width:18px;text-align:center;color:var(--navy-dd);font-size:15px}.igc-n button{width:26px;height:26px;border:1px solid var(--line-2);border-radius:7px;background:#fff;cursor:pointer;font-size:15px;line-height:1}.igc-n button:disabled{opacity:.4;cursor:default}
+.igc-pct{font-size:20px;font-weight:800;color:var(--navy-dd);min-width:58px;text-align:left}
+.igc-bar{position:relative;height:12px;background:#eef0f6;border-radius:8px;overflow:hidden;margin:8px 0 6px}.igc-bar>div{height:100%;border-radius:8px;background:linear-gradient(90deg,var(--navy),#3aa76d);transition:width .25s}
+.igc-bar i{position:absolute;top:0;bottom:0;width:2px;background:#fff;z-index:2}
+.igc.full .igc-bar>div{background:linear-gradient(90deg,#3aa76d,#e4a11b)}.igc.over .igc-bar>div{background:#d64545}.igc.over .igc-pct,.igc.over .igc-msg{color:#c0392b}
+.igc-msg{font-size:12.5px;color:var(--ink-2)}.igc-miss{color:#b7791f}
 </style>
 </head>
 <body>
@@ -2864,7 +2874,7 @@ function tabInvoice(){
           <div class="small muted" id="ig-dnote" style="margin-top:6px"></div>
           <div class="ig-totals"><div>الإجمالي قبل الخصم: <strong id="ig-sub"></strong></div><div id="ig-dw">الخصم: <strong id="ig-disc" style="color:var(--bad)"></strong></div><div>الإجمالي: <strong id="ig-total"></strong></div></div></div>
       </div>
-      <div class="ig-prev"><div class="ig-paper" id="ig-doc"></div></div>
+      <div class="ig-prev"><div class="igc" id="igc"></div><div class="ig-paper" id="ig-doc"></div></div>
     </div></div>`;
   const body=$('od-body');
   body.querySelectorAll('[data-h]').forEach(el=>{ el.addEventListener('input',()=>igSet(el)); el.addEventListener('change',()=>igSet(el)); });
@@ -2901,11 +2911,32 @@ function igItems(){
 }
 function igPreview(){
   const o=OD.o, c=orderCalc(o), cur=o.currency||'USD';
-  $('ig-doc').innerHTML = invoiceDoc(o, IG.kind);
+  $('ig-doc').innerHTML = invoiceDoc(o, IG.kind); igCont();
   $('ig-sub').textContent=money(c.sub,cur); $('ig-total').textContent=money(c.total,cur);
   $('ig-dw').style.display = c.disc>0 ? '' : 'none'; $('ig-disc').textContent='-'+money(c.disc,cur)+' ('+discPctTxt(c)+')';
   const dn=$('ig-dnote'); if(dn) dn.textContent = c.disc>0 ? (c.discMarked?'الخصم على الأصناف المعلّم عليها «عليه خصم» بس.':'الخصم على الفاتورة كلها. لو عايزه على أصناف معينة، اضغط «خصم» جنب الصنف.') : '';
 }
+/* شريط امتلاء الحاوية — ثابت تحت وانت بتضيف الأصناف */
+function igCont(){
+  const box=$('igc'); if(!box) return; const o=OD.o, sh=o.shipment=o.shipment||{}, ed=editable();
+  const type=ctype(sh.containerType||'40'), N=Math.max(1,Math.round(n(sh.containerCount))||1), C=CBM_C[type];
+  let used=0, miss=0, last=null;
+  (o.items||[]).forEach(it=>{ const q=n(it.cartons); const f=fitInfo({l:it.cartonL,w:it.cartonW,h:it.cartonH,realQty20:it.real20,realQty40:it.real40},type);
+    if(f.ok&&f.count>0){ used+=q/f.count; last={name:it.nameEn||it.nameAr||'', cap:f.count}; } else if(q>0||(it.nameEn||it.nameAr)) miss++; });
+  const pct=used/N*100, over=pct>100.05, need=Math.max(1,Math.ceil(used-1e-6)), free=Math.max(0,N-used);
+  const nC=k=>k===1?'حاوية':k===2?'حاويتين':k<=10?k+' حاويات':k+' حاوية';
+  const msg = !used ? 'ضيف أصناف وكراتين عشان تشوف امتلاء الحاوية'
+    : over ? `زيادة عن ${nC(N)} — الكمية محتاجة ${nC(need)} ${C.label}`
+    : `فاضل ${cbF(free*100/N,0)}%${last&&free>0.005?` — يكفي تقريبًا <b>${fmt(Math.floor(free*last.cap+1e-6))}</b> كرتونة من ${esc(last.name)}`:''}`;
+  box.className='igc'+(over?' over':pct>=95?' full':'');
+  box.innerHTML=`<div class="igc-top">
+      <div class="igc-ct">${Object.entries(CBM_C).map(([k,c])=>`<button type="button" class="${k===type?'on':''}" ${ed?'':'disabled'} onclick="igContSet('type','${k}')">${c.label}</button>`).join('')}</div>
+      <div class="igc-n"><button type="button" ${ed&&N>1?'':'disabled'} onclick="igContSet('n',${N-1})">−</button><b>${N}</b><button type="button" ${ed?'':'disabled'} onclick="igContSet('n',${N+1})">+</button><span>${N===1?'حاوية':N===2?'حاويتين':'حاويات'}</span></div>
+      <div class="igc-pct">${cbF(pct,0)}%</div></div>
+    <div class="igc-bar">${Array.from({length:N-1},(_,i)=>`<i style="inset-inline-start:${(i+1)/N*100}%"></i>`).join('')}<div style="width:${Math.min(100,pct)}%"></div></div>
+    <div class="igc-msg">${msg}${miss?` <span class="igc-miss">· ${miss} صنف من غير مقاس كرتونة مش محسوب</span>`:''}</div>`;
+}
+function igContSet(k,v){ const sh=OD.o.shipment=OD.o.shipment||{}; if(k==='type') sh.containerType=v; else sh.containerCount=Math.max(1,Math.min(30,v)); markDirty(); igCont(); }
 function igAddRow(){ OD.o.items.push(mkItem({nameAr:'',nameEn:'',line:(S.settings.lines||[])[0]||''})); markDirty(); igItems(); igPreview(); const r=[...document.querySelectorAll('#ig-items .ig-ii.left')].pop(); r&&r.focus(); }
 async function igRemove(id){ const it=OD.o.items.find(x=>x.id===id); if((it.nameEn||it.nameAr||n(it.cartons)) && !await confirmBox(t('del_q'),{danger:1})) return; OD.o.items=OD.o.items.filter(x=>x.id!==id); markDirty(); igItems(); igPreview(); }
 function igDisc(id){ const it=OD.o.items.find(x=>x.id===id); it.onDiscount=!it.onDiscount; markDirty(); igItems(); igPreview(); }
@@ -2930,7 +2961,7 @@ function igPrint(){ printInvoice(IG.kind); }
 async function saveInvoiceTab(){
   const o=OD.o;
   try{ await saveOrder({items:o.items, customer:o.customer, customerId:o.customerId||'', invoiceNo:o.invoiceNo||'', invoiceDate:o.invoiceDate||todayISO(), loadingPoint:o.loadingPoint||'', dischargePoint:o.dischargePoint||'',
-      currency:o.currency||'USD', incoterm:o.incoterm||'EXW', validityDays:n(o.validityDays)||14, notes:o.notes||'', discountPct:n(o.discountPct), discountAmount:n(o.discountAmount)}, t('h_items'));
+      currency:o.currency||'USD', incoterm:o.incoterm||'EXW', validityDays:n(o.validityDays)||14, notes:o.notes||'', discountPct:n(o.discountPct), discountAmount:n(o.discountAmount), shipment:{...(o.shipment||{})}}, t('h_items'));
     toast(t('saved'),'ok'); renderOrder(); }catch(e){ errToast(e); }
 }
 
